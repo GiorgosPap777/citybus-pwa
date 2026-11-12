@@ -4,16 +4,49 @@ import { cityName } from '../i18n.js';
 import { fold, matchesStems, soundOf, soundsOfQuery, stemsOfQuery } from '../search.js';
 
 const MAX_RESULTS = 25;
+// One row's worth at phone width. A stop served by more shows this many, the
+// last as "+N". Heraklion's busiest has 15; the average is 2.5.
+const MAX_LINE_BADGES = 8;
 
-/** A stop the user has named shows that name, with the official one beneath it. */
-function StopRow({ stop, nickname, onSelect, trailing }) {
+const byLineCode = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+
+/**
+ * The lines that call at a stop. Reported: two stops in a search read the same
+ * ("ΕΛΛΗΝΙΚΟ ΜΕΣΟΓΕΙΑΚΟ ΠΑΝΕΠΙΣΤΗΜΙΟ…" twice), with nothing to choose between
+ * them. Of Heraklion's 60 names shared by several stops, 53 have stops served by
+ * different lines, so the lines are what tell them apart. Plain grey until the
+ * colours load, or if they fail.
+ */
+function StopLines({ codes, colours }) {
+  if (!Array.isArray(codes) || !codes.length) return null;
+  const sorted = [...codes].sort(byLineCode);
+  const shown = sorted.length > MAX_LINE_BADGES ? sorted.slice(0, MAX_LINE_BADGES - 1) : sorted;
+  return (
+    <span className="stop-lines">
+      {shown.map((code) => (
+        <span key={code} className="mini-badge" style={colours.get(code)}>
+          {code}
+        </span>
+      ))}
+      {shown.length < sorted.length && <span className="mini-badge more">+{sorted.length - shown.length}</span>}
+    </span>
+  );
+}
+
+/**
+ * A stop the user has named shows that name, with the official one beneath it.
+ * The name wraps to a second line rather than being cut: names that share a long
+ * start differ at the end, as "…(ΕΛΜΕΠΑ (Ε)" and "…(ΕΛΜΕΠΑ (Μ)" do.
+ */
+function StopRow({ stop, nickname, lineColours, onSelect, trailing }) {
   return (
     <li>
       <button type="button" className="stop-row" onClick={() => onSelect(stop)}>
         <span className="stop-code">{stop.code}</span>
         <span className="stop-name">
-          <span>{nickname ?? stop.name}</span>
+          <span className="stop-title">{nickname ?? stop.name}</span>
           {nickname && stop.name && <small>{stop.name}</small>}
+          <StopLines codes={stop.lineCodes} colours={lineColours} />
         </span>
         {trailing && <span className="stop-meta">{trailing}</span>}
       </button>
@@ -26,6 +59,7 @@ export default function HomePanel({
   stopsUnavailable = false,
   favourites,
   names,
+  lineColours,
   onSelectStop,
   geo,
   onRequestLocation,
@@ -119,7 +153,13 @@ export default function HomePanel({
         <h3 className="section-head">{t('favourites')}</h3>
         <ul className="stop-list">
           {favouriteStops.map((stop) => (
-            <StopRow key={stop.code} stop={stop} nickname={names.get(stop.code)} onSelect={onSelectStop} />
+            <StopRow
+              key={stop.code}
+              stop={stop}
+              nickname={names.get(stop.code)}
+              lineColours={lineColours}
+              onSelect={onSelectStop}
+            />
           ))}
         </ul>
       </section>
@@ -146,7 +186,13 @@ export default function HomePanel({
         results.length ? (
           <ul className="stop-list">
             {results.map((stop) => (
-              <StopRow key={stop.code} stop={stop} nickname={names.get(stop.code)} onSelect={onSelectStop} />
+              <StopRow
+                key={stop.code}
+                stop={stop}
+                nickname={names.get(stop.code)}
+                lineColours={lineColours}
+                onSelect={onSelectStop}
+              />
             ))}
           </ul>
         ) : (
@@ -159,7 +205,13 @@ export default function HomePanel({
             {favouriteStops.length ? (
               <ul className="stop-list">
                 {favouriteStops.map((stop) => (
-                  <StopRow key={stop.code} stop={stop} nickname={names.get(stop.code)} onSelect={onSelectStop} />
+                  <StopRow
+                    key={stop.code}
+                    stop={stop}
+                    nickname={names.get(stop.code)}
+                    lineColours={lineColours}
+                    onSelect={onSelectStop}
+                  />
                 ))}
               </ul>
             ) : (
@@ -199,6 +251,7 @@ export default function HomePanel({
                     key={stop.code}
                     stop={stop}
                     nickname={names.get(stop.code)}
+                    lineColours={lineColours}
                     onSelect={onSelectStop}
                     trailing={formatDistance(stop.distance, t)}
                   />

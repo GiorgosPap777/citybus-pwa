@@ -56,6 +56,8 @@ export const fetchCities = (signal) => getJson('/api/cities', signal);
 export const fetchStops = (city, lang, signal) =>
   getJson(`/api/${city}/stops?lang=${lang}`, signal, STOPS_TIMEOUT_MS);
 
+export const fetchLines = (city, lang, signal) => getJson(`/api/${city}/lines?lang=${lang}`, signal);
+
 export const fetchLiveArrivals = (city, lang, stopCode, signal) =>
   getJson(`/api/${city}/stops/${encodeURIComponent(stopCode)}/live?lang=${lang}`, signal, LIVE_TIMEOUT_MS);
 

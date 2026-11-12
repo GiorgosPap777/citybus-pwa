@@ -122,6 +122,27 @@ body {
   .sheet { max-width: 480px; margin: 0 auto; }
 }
 
+/* Wider still (DOCKED_QUERY in useDocked.js), the panel sits on the left below
+   the city button, sized to its content up to the window's height. At the bottom
+   it covered the lower half of the map while the sides went unused. The map
+   frames what it shows to the right of it (getLeftInset). */
+.app.docked .sheet {
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  right: auto;
+  bottom: auto;
+  left: 12px;
+  width: 420px;
+  max-width: none;
+  max-height: calc(100% - env(safe-area-inset-top, 0px) - 64px - 12px);
+  margin: 0;
+  padding: 14px 16px 16px;
+  border-radius: 18px;
+  box-shadow: 0 8px 30px rgba(16, 24, 40, 0.22);
+}
+/* Nothing to collapse: the panel is beside the map, not over it. */
+.app.docked .sheet-handle { display: none; }
+.app.docked .toast-region { left: 444px; }
+
 /* Full width and sticky so it is always there to grab, even with the list scrolled. */
 .sheet-handle {
   position: sticky;
@@ -156,6 +177,14 @@ body {
 
 .sheet-handle:hover::before, .sheet-handle:focus-visible::before { opacity: 0.8; }
 
+/* With a header right below, its last 5px become the header's padding: the
+   header's buttons can then be tapped 5px above where they are drawn (their
+   ::after), which the handle, on top so the list can scroll under it, otherwise
+   took. The header is a grip, so the strip still drags; the layout is unchanged. */
+.sheet-handle:has(+ .sheet-head) { height: 27px; }
+.sheet-handle + .sheet-head { padding-top: 5px; }
+.app.docked .sheet-handle + .sheet-head { padding-top: 0; }
+
 /* A grip claims vertical swipes for itself instead of scrolling the sheet. */
 .grip { touch-action: none; }
 
@@ -177,11 +206,15 @@ body {
 
 .sheet-title p { margin: 3px 0 0; font-size: 13px; }
 .muted { color: var(--muted); }
-.sheet-actions { display: flex; gap: 6px; flex-shrink: 0; }
+/* 10px apart so each button's 44px tap area (below) stops where its neighbour's
+   starts: at 6px they overlapped, and a tap between two went to the later one. */
+.sheet-actions { display: flex; gap: 10px; flex-shrink: 0; }
 
-/* The pencil after a stop's name. A 30px target, but its negative margins keep
-   the title's line height as it was. */
+/* The pencil after a stop's name. 30px drawn, but its negative margins keep the
+   title's line height as it was; the tap area (::after) is 44px tall and 38px wide,
+   only 4px each side so it does not reach the share button beside the title. */
 .rename-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -197,6 +230,7 @@ body {
   cursor: pointer;
 }
 .rename-btn:hover, .rename-btn:focus-visible { color: var(--accent); }
+.rename-btn::after { content: ''; position: absolute; inset: -7px -4px; }
 
 /* Renaming: the title becomes a field the height of the buttons beside it. 16px
    for the same reason as the search box: iOS zooms into anything smaller. */
@@ -228,7 +262,12 @@ body {
 
 /* ---------- buttons ---------- */
 
+/* Drawn at 34px (40px round), tapped at 44px (48px), the usual minimum for a
+   finger. The ::after is invisible and only extends the hit area, so the look and
+   the layout stay as they were. Neighbours need a gap of 10px (8px round) for the
+   areas not to overlap. */
 .icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -243,6 +282,7 @@ body {
   cursor: pointer;
 }
 
+.icon-btn::after { content: ''; position: absolute; inset: -6px; }
 .icon-btn.round {
   width: 40px;
   height: 40px;
@@ -250,6 +290,7 @@ body {
   background: var(--surface);
   box-shadow: 0 2px 10px rgba(16, 24, 40, 0.18);
 }
+.icon-btn.round::after { inset: -5px; }
 .icon-btn.star.on, .icon-btn.save { color: var(--accent); border-color: var(--accent); background: var(--accent-bg); }
 /* Location is being followed. */
 .icon-btn.round.on { color: #2563eb; }
@@ -332,6 +373,8 @@ li.focused .row-hint { color: var(--accent); opacity: 1; }
   cursor: pointer;
 }
 button.bell-btn.on { color: var(--accent); background: var(--accent-bg); }
+/* 44px to tap. Buttons only: the empty spacer must not take taps from its row. */
+button.bell-btn::after { content: ''; position: absolute; inset: -4px; }
 .bell-btn small {
   position: absolute;
   right: -2px;
@@ -378,6 +421,12 @@ button.bell-btn.on { color: var(--accent); background: var(--accent-bg); }
 
 .eta i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--muted); }
 .eta.now { font-size: 14px; color: var(--accent); }
+
+/* From the timetable, not a tracked bus (Eta in StopSheet): quieter, like the
+   timetable's own times, and marked. */
+.eta.estimated { color: var(--muted); }
+.eta-mark { margin-right: 1px; font-size: 0.75em; font-weight: 600; }
+.hint.legend { margin: 6px 0 0; font-size: 12px; }
 
 /* Timetabled, not tracked: quieter than a live ETA so the two are not confused. */
 .eta.scheduled {
@@ -431,7 +480,6 @@ button.bell-btn.on { color: var(--accent); background: var(--accent-bg); }
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px 0;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
@@ -453,12 +501,35 @@ button.bell-btn.on { color: var(--accent); background: var(--accent-bg); }
   text-align: center;
 }
 
-/* A stop the user has named takes a second line, for the official name, set as
-   tight as an arrival row (~52px) rather than a single row grown by 17px. */
-.stop-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.stop-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stop-name small { color: var(--muted); font-size: 12px; }
-.stop-row:has(small) { padding: 8px 0; line-height: 1.35; }
+/* A stop's name, the official one under a name the user gave it, and the lines
+   that call there. Set as tight as an arrival row (~52px) for a one-line name. */
+.stop-row { padding: 8px 0; line-height: 1.35; }
+.stop-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stop-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+/* Two lines, not one cut short: stops that share a long start differ at the end. */
+.stop-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.stop-lines { display: flex; gap: 3px; overflow: hidden; }
+.mini-badge {
+  flex-shrink: 0;
+  min-width: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.mini-badge.more { border-color: transparent; background: none; }
 .stop-meta { flex-shrink: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .search-row { margin-bottom: 4px; }
@@ -480,6 +551,17 @@ button.bell-btn.on { color: var(--accent); background: var(--accent-bg); }
 .state { padding: 16px 0; text-align: center; color: var(--muted); }
 .state.error { color: var(--danger); }
 .state.error .btn { margin-top: 8px; }
+
+/* Read out, not shown: what a symbol says to the eye. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .hint { margin: 4px 0 2px; font-size: 13px; color: var(--muted); }
 
 /* ---------- collapsed sheet ---------- */

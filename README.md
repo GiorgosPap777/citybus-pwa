@@ -6,7 +6,7 @@ many minutes until each bus arrives, and watch the approaching buses move in rea
 Opens on **Heraklion** by default. **28 of the 30 cities** on the platform work with no
 configuration — the app discovers each one by itself.
 
-**Live instance: <https://bus.ginet.vip>** — open it on your phone and add it to your home screen.
+**Live instance: <https://bus.gpap.cloud>** — open it on your phone and add it to your home screen.
 
 [![Docker Image](https://img.shields.io/docker/v/giorgospap777/citybus-pwa?label=docker&sort=semver)](https://hub.docker.com/r/giorgospap777/citybus-pwa)
 
@@ -15,7 +15,8 @@ configuration — the app discovers each one by itself.
 ## Features
 
 - **Map of every stop** in the city, tap one to open it.
-- **Live arrivals** — line, destination and minutes, refreshed every 15 seconds.
+- **Live arrivals** — line, destination and minutes, refreshed every 15 seconds. A bus without GPS,
+  whose minutes come from the timetable, is marked **≈** so you know not to look for it on the map.
 - **Timetable** — the next scheduled departures, rolling into the following days once a stop's
   service has ended (up to a week ahead: *tomorrow*, then weekdays). Shown on its own when no bus is
   due in the next 30 minutes, opened by itself at a quiet stop, and one tap away at a busy one.
@@ -28,14 +29,16 @@ configuration — the app discovers each one by itself.
   background; no account, no push server. With notifications off, the app says what happened, and
   when, as soon as you come back to it.
 - **A panel that gets out of the way** — drag it down (or just move the map) to shrink it to a strip
-  of the next buses, and see the whole map.
+  of the next buses, and see the whole map. On a computer or a wide screen it sits beside the map
+  instead.
 - **Back works like an app** — the phone's back gesture closes settings, stops following a bus, then
   steps back through the stops you opened, and only then leaves the app.
 - **Near me** — sorts stops by distance using your phone's GPS, and keeps updating as you walk. In
   another city it offers to switch to it.
 - **Stop search** that ignores accents and case — `Πανεπιστήμιο` finds `ΠΑΝΕΠΙΣΤΗΜΙΟ` — and reads
   Greeklish: `panepistimio` and `panepisthmio` find it too. Words match in any order and with any
-  ending, so `agios nikolaos` finds `ΑΓΙΟΥ ΝΙΚΟΛΑΟΥ`.
+  ending, so `agios nikolaos` finds `ΑΓΙΟΥ ΝΙΚΟΛΑΟΥ`. Each result shows the lines that stop there,
+  which is how to tell apart two stops with the same name.
 - **Share a stop** — a link like `/?city=irakleio&stop=0122` opens the app on that stop.
 - **Honest when the network isn't** — requests give up after a few seconds instead of hanging, the
   strip of buses says when its minutes are old or the connection is down, and everything retries
@@ -50,7 +53,7 @@ configuration — the app discovers each one by itself.
 
 ### Use the hosted one
 
-<https://bus.ginet.vip> — nothing to install. On Android open it in Chrome and choose *Add to Home
+<https://bus.gpap.cloud> — nothing to install. On Android open it in Chrome and choose *Add to Home
 Screen*; on iOS use Safari's Share sheet.
 
 ### Run your own

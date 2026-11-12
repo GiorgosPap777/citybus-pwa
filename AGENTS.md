@@ -105,7 +105,7 @@ the gap noted under *Data quirks*.
 |---|---|---|
 | `/api/v1/{lang}/{agency}/stops` | all stops: `code`, `name`, `latitude`, `longitude`, `lineCodes[]`, `routeCodes[]` | yes |
 | `/api/v1/{lang}/{agency}/stops/live/{code}` | `vehicles[]`: `lineCode`, `lineName`, `routeCode`, `routeName`, `latitude`, `longitude`, `departureMins`, `departureSeconds`, `vehicleCode`, `lineColor`, `lineTextColor`, `borderColor` | yes |
-| `/api/v1/{lang}/{agency}/lines` | lines with nested `routes[]` and colours | proxied, unused by UI |
+| `/api/v1/{lang}/{agency}/lines` | lines with nested `routes[]` and colours | yes, colours of the line badges in stop lists (decision 22) |
 | `/api/v1/{agency}/lines/{line}/points` | `[{routeCode, routePoints[]}]`, every route of the line; each point has `sequence` and string `latitude`/`longitude`. **No `{lang}` segment** — easy to get wrong | yes, via `/shape` |
 | `/api/v1/{lang}/{agency}/routes/{route}/sequence` | `[{sequence, code}]`: the stops a route calls at, in order. **Ask in `el`**: `en` is a 404 in Chania and Volos. A circular route lists its terminus first and last (18 of 30 Chania routes checked) | yes, via `/sequence` |
 | `/api/v1/{lang}/{agency}/trips/stop/{code}/day/{day}` | one weekday's timetable for a stop: `tripTime` (`"HH:MM"`), `tripTimeHour`, `tripTimeMinute`, `lineCode`, `lineName`, `routeName`, `lineColor`, `lineTextColor`, sorted by time | yes |
@@ -303,7 +303,10 @@ centre down by half the hidden height rather than centring on the target; a bus-
 `flyToBounds` padded by the same band.
 
 The sheet's height is **measured** (`getBottomInset` in `App.jsx`), because it collapses to a peek and
-grows with its content. `SHEET_INSET` is only the fallback before the sheet exists, and below
+grows with its content. On a wide screen the sheet is a panel on the left instead (decision 24):
+`getBottomInset` is then 0 and `getLeftInset` gives the panel's right edge, which the fit, `PanTo`'s
+shift (left by half of it) and `flyToBounds` padding all add in. Both read the `.docked` class from
+the DOM, like the rest of this, so they agree with the layout and stay stable. `SHEET_INSET` is only the fallback before the sheet exists, and below
 `MIN_BAND_PX` of visible map the band logic is skipped.
 
 Observed bug: opening a stop left it just above the sheet, and then under it. The pan is planned
@@ -328,6 +331,7 @@ a bus, or dragging the map. It expands again on a tap or an upward drag.
 - The handle is 32px tall with **no margin**. A margin between handle and header was a strip that
   answered neither taps nor drags; a drag starting there did nothing.
 - Map drags collapse the sheet, except the settings sheet, which is modal in spirit.
+- None of this applies to the docked panel on a wide screen (decision 24), which never collapses.
 - The change is animated by `useSheetCollapse`. Collapsing swaps the content, so the height changed in
   one frame; the hook records the top edge before the change (a drag offset included) and animates
   `height` from there once the new content is laid out. Height, not transform: translating a
@@ -678,6 +682,48 @@ a stop's name replaces it with one the user picks.
 - Only the pencil is a button. The title is part of the header's grip, and a drag that starts on a
   button does not move the sheet (decision 6), so a title-wide button would have taken that away.
 
+### 22. Line badges in stop lists (`StopLines` in `HomePanel.jsx`, `useLineColours.js`)
+
+Reported: two stops in a search read the same, "ΕΛΛΗΝΙΚΟ ΜΕΣΟΓΕΙΑΚΟ ΠΑΝΕΠΙΣΤΗΜΙΟ…" twice, with
+nothing to choose between them. Two causes, both fixed:
+
+- The names were cut to one line. Stops `1108` and `1104` differ only at the end, "…(ΕΛΜΕΠΑ (Ε)" and
+  "…(ΕΛΜΕΠΑ (Μ)". A name in the stop lists (search, favourites, near me) now wraps to two lines.
+- Under it, the lines that call there, as small badges in each line's colour, from the stop's own
+  `lineCodes[]`. Of Heraklion's 60 names shared by several stops, 53 have stops served by different
+  lines (2026-11). At most `MAX_LINE_BADGES` (8) per row, the last as "+N"; the busiest stop has 15.
+- The colours come from `/api/:city/lines`, always asked in Greek so one cached answer serves both
+  languages (~2.5 KB gzipped for Heraklion). They are decoration: until they load, or if the request
+  fails, the badges are grey, and there is no retry. Like `useStops`, the hook withholds a previous
+  city's colours (decision 3): line codes repeat across cities. Colours are checked against a hex
+  pattern before going into a `style`.
+
+### 23. Estimated arrivals are marked ≈ (`Eta` in `StopSheet.jsx`)
+
+About half of live arrivals have no GPS fix (138 of 277 in a 40-stop sample, 2026-09-30). Their
+minutes come from the timetable, not a tracked bus, and they are not drawn on the map. Only a small
+icon at the end of the row said so, and a "3′" bus that never appeared on the map read as the app
+being wrong. Those minutes now carry a ≈ and are set in the muted colour, like the timetable's own
+times. The same applies in the peek chips and the alert bar. A line under the list says what ≈ means
+whenever an estimated bus is listed, and screen readers hear "about" (`estimatedShort`).
+
+### 24. The docked panel on wide screens (`useDocked.js`, `.app.docked` in `styles.css`)
+
+At the bottom, even capped at 480 px and centred, the sheet covered the lower half of a desktop map
+while its sides went unused. From 900 px wide (`DOCKED_QUERY`) it is a floating panel on the left,
+420 px wide, below the city button, sized to its content up to the window's height.
+
+- `DOCKED_QUERY` is the only definition of the breakpoint. `useDocked` follows it, and `App.jsx` sets
+  `.app.docked`, which the CSS lays out and the map's insets read (decision 5). A width in CSS as well
+  could disagree with the JavaScript by a pixel.
+- The panel is beside the map, so it never has to get out of the way: no handle, no grips (`NO_GRIP`),
+  and neither map drags nor following a bus collapse it. Widening a collapsed sheet expands it, since
+  a docked panel has no handle to do it with. Between 720 and 899 px the centred bottom sheet stays.
+- Without a peek there is no Back chip, so while docked a click on the followed bus's row stops
+  following it (`hideRoute`). On a phone that row still re-frames the bus, as before.
+- A phone turned sideways is usually 900 px or wider, and gets the panel too. That is intended: the
+  bottom sheet there left a strip of map ~80 px tall.
+
 ---
 
 ## Conventions
@@ -719,7 +765,7 @@ web/src/
   components/  StopMap · StopSheet · HomePanel · SettingsSheet · ErrorBoundary · Icon (inline SVGs)
   hooks/       useStops · useLiveArrivals · useSchedule · useRouteShape · useRouteSequence
                useArrivalAlert · useGeolocation · useSheetDrag · useFavourites · useStopNames
-               usePersistentState · useBackButton
+               useLineColours · useDocked · usePersistentState · useBackButton
 web/public/sw-alerts.js focuses the app when an alert's notification is tapped; loaded into the
                         generated service worker by workbox.importScripts
 web/icon-maskable.svg   source of public/icon-maskable-512.png: full-bleed, bus inside the central
@@ -805,7 +851,18 @@ Front end: `cd web && npm run build`, then load `localhost:3000` at phone size a
 - with `/stops` failing (override `fetch` and switch city), the home panel shows a translated error, a
   retry button and the favourites, retries after 5 s then 10 s, and recovers
 - with `/live` failing, a stop shows the translated error and the timetable below it
-- at 1280 px wide the sheet is 480 px and centred
+- at 1280 px wide the panel is docked on the left, 420 px wide, and the city's first view is framed
+  to its right; at 899 px it is the centred 480 px bottom sheet again, at 900 px docked. Docked, map
+  drags and following a bus leave it expanded, an opened stop lands mid-way across the visible map,
+  a followed bus and its stop are framed beside the panel, and a click on the followed row stops
+  following. A collapsed sheet widened past 900 px expands
+- search for `panepistimio`: stops `1108` and `1104` show their whole names, ending (Ε) and (Μ), with
+  different line badges in the lines' colours; near me shows "+N" after 7 badges at a busy stop
+- at a stop with a bus without a GPS fix, its minutes read ≈ and muted in the list and the peek,
+  with the ≈ line under the list; with every bus tracked, no ≈ line
+- tap areas: `document.elementFromPoint` 21 px above and below the centre of share, favourite and
+  close returns the button (44 px), and in the gap between two of them returns neither or the
+  nearer one; the same for a bell and the round map buttons (48 px). None changes size on screen
 - `/?city=irakleio&stop=0122` with another city saved: the stop opens in Heraklion, the address bar
   shows `/`, and `history.state` is null. Open a stop from the map, then back: the linked stop returns.
   `stop=ZZZZ` closes to home once the stops load; `city=evil.com` is ignored
@@ -890,9 +947,9 @@ The image is `linux/amd64` only. If it ever needs to run on ARM, build with
 ## Open items and non-goals
 
 - **Verified working:** home-screen install and the service worker, confirmed on a real device
-  against the live instance at <https://bus.ginet.vip>. Note that service workers and geolocation
-  need a secure context, so this only holds over HTTPS — a reverse proxy must force SSL, or users
-  arriving over plain HTTP silently lose both.
+  against the live instance, then at bus.ginet.vip, which now redirects to <https://bus.gpap.cloud>.
+  Note that service workers and geolocation need a secure context, so this only holds over
+  HTTPS — a reverse proxy must force SSL, or users arriving over plain HTTP silently lose both.
 - **Timetables show the next 8 departures only** (`/schedule`): alone when no bus is live, behind a
   toggle otherwise. A full day view is a small step from `getDayTimetable`.
 - **The back button is verified in desktop Chromium only**, using the browser's own back, not yet
@@ -912,8 +969,8 @@ The image is `linux/amd64` only. If it ever needs to run on ARM, build with
   previous service day, `/schedule` shows the wrong set around midnight. Compare `/schedule` with live
   arrivals and the operator's own site at ~23:45 on a weekday before changing anything.
 - **No per-client rate limit, by design** — see decision 15 for the global upstream budget instead.
-- **Wide screens** keep the bottom sheet, capped at 480 px and centred. Docking it to the side would
-  need the map insets (decision 5) to become side insets.
+- **Wide screens** get the docked panel from 900 px (decision 24); 720–899 px keeps the bottom sheet,
+  capped at 480 px and centred. Checked in desktop Chromium only, not on a tablet.
 - **HTTPS is required in production**, not cosmetic: PWA install and geolocation both need a secure
   context. `localhost` is exempt, so development needs nothing.
 - **OSM tile policy:** the public tile servers ask that heavy apps not use them. `TILE_URL` is a

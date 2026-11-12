@@ -47,6 +47,7 @@ const STRINGS = {
     expandSheet: 'Ανάπτυξη πάνελ',
     collapseSheet: 'Σύμπτυξη πάνελ',
     showRoute: 'Εμφάνιση διαδρομής στον χάρτη',
+    hideRoute: 'Απόκρυψη διαδρομής',
     back: 'Πίσω',
     backToArrivals: 'Πίσω σε όλες τις αφίξεις',
     crashTitle: 'Κάτι πήγε στραβά',
@@ -82,6 +83,9 @@ const STRINGS = {
     renameHint: 'Αφήστε το κενό για το αρχικό όνομα.',
     save: 'Αποθήκευση',
     cancel: 'Ακύρωση',
+    estimatedShort: 'περίπου',
+    estimatedEta: 'Εκτίμηση από το πρόγραμμα: το λεωφορείο δεν στέλνει θέση GPS.',
+    estimatedLegend: '≈ εκτίμηση από το πρόγραμμα, το λεωφορείο δεν φαίνεται στον χάρτη',
   },
   en: {
     appName: 'City Bus',
@@ -129,6 +133,7 @@ const STRINGS = {
     expandSheet: 'Expand panel',
     collapseSheet: 'Collapse panel',
     showRoute: 'Show route on map',
+    hideRoute: 'Hide route',
     back: 'Back',
     backToArrivals: 'Back to all arrivals',
     crashTitle: 'Something went wrong',
@@ -164,6 +169,9 @@ const STRINGS = {
     renameHint: 'Leave it empty to use the original name.',
     save: 'Save',
     cancel: 'Cancel',
+    estimatedShort: 'about',
+    estimatedEta: 'Estimated from the timetable: this bus is not sending its GPS position.',
+    estimatedLegend: '≈ timetable estimate, the bus is not shown on the map',
   },
 };
 

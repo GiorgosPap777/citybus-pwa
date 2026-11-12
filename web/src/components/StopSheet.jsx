@@ -67,10 +67,32 @@ function LineBadge({ line }) {
 const stopsBeforeLabel = (n, t) =>
   n === 0 ? t('nextStopYours') : n === 1 ? t('oneStopAway') : t('stopsAway', { n });
 
-function Eta({ minutes, t }) {
-  if (minutes <= 0) return <span className="eta now">{t('arriving')}</span>;
+/**
+ * Minutes to a bus. About half of all live arrivals have no GPS fix, and their
+ * minutes come from the timetable rather than a tracked bus; only a small icon
+ * said so, and a "3′" bus that never appeared on the map read as the app being
+ * wrong. Those are marked ≈ and set quieter, like the timetable's own times.
+ */
+function Eta({ minutes, estimated = false, t }) {
+  const mark = estimated && (
+    <>
+      <span className="eta-mark" aria-hidden="true">≈</span>
+      <span className="sr-only">{t('estimatedShort')} </span>
+    </>
+  );
+  const className = `eta${minutes <= 0 ? ' now' : ''}${estimated ? ' estimated' : ''}`;
+  const title = estimated ? t('estimatedEta') : undefined;
+  if (minutes <= 0) {
+    return (
+      <span className={className} title={title}>
+        {mark}
+        {t('arriving')}
+      </span>
+    );
+  }
   return (
-    <span className="eta">
+    <span className={className} title={title}>
+      {mark}
       {minutes}
       <i>{t('minShort')}</i>
     </span>
@@ -150,7 +172,7 @@ function Peek({ vehicles, hasData, error, receivedAt, loading, focusedVehicle, s
             title={t('showRoute')}
           >
             <LineBadge line={vehicle} />
-            <Eta minutes={vehicle.departureMins} t={t} />
+            <Eta minutes={vehicle.departureMins} estimated={!vehicle.hasPosition} t={t} />
             {focused && stopsBefore != null && (
               <small className="chip-note">{stopsBeforeLabel(stopsBefore, t)}</small>
             )}
@@ -440,11 +462,13 @@ export default function StopSheet({
   onToggleAlert,
   onShare,
   collapsed,
+  docked = false,
   gripProps,
   lang,
   t,
 }) {
   const vehicles = arrivals?.vehicles ?? [];
+  const anyEstimated = vehicles.some((vehicle) => !vehicle.hasPosition);
 
   return (
     <>
@@ -500,15 +524,18 @@ export default function StopSheet({
             <ul className="arrivals">
               {vehicles.map((vehicle) => {
                 const focused = vehicle.vehicleCode === focusedVehicle;
+                // Docked, the list stays open while a bus is followed, so there is no
+                // collapsed peek and no Back chip: its row is the way back.
+                const unfollow = docked && focused;
                 return (
                   <li key={vehicle.vehicleCode} className={`live ${focused ? 'focused' : ''}`}>
                     {/* The whole row is the target: a small icon button alone went unnoticed. */}
                     <button
                       type="button"
                       className="row"
-                      onClick={() => onFocusVehicle(vehicle)}
+                      onClick={() => (unfollow ? onUnfocus() : onFocusVehicle(vehicle))}
                       aria-pressed={focused}
-                      title={t('showRoute')}
+                      title={unfollow ? t('hideRoute') : t('showRoute')}
                     >
                       <LineBadge line={vehicle} />
                       <span className="line-text">
@@ -521,7 +548,7 @@ export default function StopSheet({
                       <span className="row-hint" aria-hidden="true">
                         <Icon name={vehicle.hasPosition ? 'locate' : 'route'} size={16} />
                       </span>
-                      <Eta minutes={vehicle.departureMins} t={t} />
+                      <Eta minutes={vehicle.departureMins} estimated={!vehicle.hasPosition} t={t} />
                     </button>
                     <AlertBell
                       vehicle={vehicle}
@@ -535,6 +562,9 @@ export default function StopSheet({
               })}
             </ul>
           )}
+
+          {/* Says once what ≈ means, under the list it applies to. */}
+          {anyEstimated && <p className="hint legend">{t('estimatedLegend')}</p>}
 
           {vehicles.length > 0 && (
             <ScheduleList

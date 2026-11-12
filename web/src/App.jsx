@@ -15,6 +15,8 @@ import { useRouteSequence } from './hooks/useRouteSequence.js';
 import { useGeolocation } from './hooks/useGeolocation.js';
 import { useFavourites } from './hooks/useFavourites.js';
 import { useStopNames } from './hooks/useStopNames.js';
+import { useLineColours } from './hooks/useLineColours.js';
+import { useDocked } from './hooks/useDocked.js';
 import { usePersistentState } from './hooks/usePersistentState.js';
 import { useSheetCollapse, useSheetDrag } from './hooks/useSheetDrag.js';
 import { useBackButton } from './hooks/useBackButton.js';
@@ -87,6 +89,9 @@ function SharePanel({ url, onCopy, onClose, t }) {
 // presses to get out is worse than losing a stop from five ago.
 const MAX_STOP_TRAIL = 5;
 
+// What a docked panel's grips get: nothing to drag.
+const NO_GRIP = {};
+
 export default function App() {
   // null means "not chosen yet" — the server's configured default fills in.
   const [savedCity, setSavedCity] = usePersistentState('citybus.city.v1', null, asCity);
@@ -127,6 +132,9 @@ export default function App() {
 
   const sheetRef = useRef(null);
   const [collapsed, setCollapsed] = useSheetCollapse(sheetRef);
+  // On a wide screen the sheet is a panel beside the map, so it never has to get
+  // out of the way: no collapsing, no handle, no dragging.
+  const docked = useDocked();
   const panToNextFix = useRef(false);
 
   const city = linkCity ?? savedCity ?? config?.defaultCity ?? 'irakleio';
@@ -147,6 +155,7 @@ export default function App() {
   const { stops, loading: stopsLoading, error: stopsError, retry: retryStops } = useStops(city, lang);
   const favourites = useFavourites();
   const { names: stopNames, rename: renameStop } = useStopNames(city);
+  const lineColours = useLineColours(city);
   const geo = useGeolocation();
 
   const alertOnOpenStop = !!alert && alert.stop.code === selectedStop?.code;
@@ -226,7 +235,13 @@ export default function App() {
     [setCollapsed],
   );
 
-  const { gripProps, onHandleClick } = useSheetDrag(sheetRef, collapsed, setCollapsed);
+  const { gripProps: dragGrip, onHandleClick } = useSheetDrag(sheetRef, collapsed, setCollapsed);
+  const gripProps = docked ? NO_GRIP : dragGrip;
+  // Widened while collapsed (a phone turned sideways, a window resized): a docked
+  // panel has no handle to expand it with.
+  useEffect(() => {
+    if (docked && collapsed) setCollapsed(false);
+  }, [docked, collapsed, setCollapsed]);
 
   // The link's city is adopted once its stops load, or dropped if it has none: a
   // typo, or a city without data. Dropping it returns to the saved city.
@@ -343,7 +358,7 @@ export default function App() {
         routeCode: vehicle.routeCode,
         color: vehicle.lineColor || '#1d4ed8',
       });
-      setCollapsed(true);
+      if (!docked) setCollapsed(true);
       if (!vehicle.hasPosition) return;
       const bounds = [[vehicle.latitude, vehicle.longitude]];
       if (Number.isFinite(selectedStop?.latitude)) {
@@ -351,7 +366,7 @@ export default function App() {
       }
       setPanTarget({ bounds, at: Date.now() });
     },
-    [selectedStop, setCollapsed],
+    [selectedStop, setCollapsed, docked],
   );
 
   // Undoes focusVehicle: the full list again, and the stop back in view.
@@ -390,9 +405,10 @@ export default function App() {
 
   // Dragging the map means the user wants to look at it; the settings sheet is
   // the exception, since it is modal in spirit.
+  // A docked panel is beside the map, not over it.
   const onMapDrag = useCallback(() => {
-    if (sheet !== 'settings') setCollapsed(true);
-  }, [sheet, setCollapsed]);
+    if (sheet !== 'settings' && !docked) setCollapsed(true);
+  }, [sheet, setCollapsed, docked]);
 
   // An open stop grows as its arrivals load, after any pan has already been
   // planned against the short loading state — which left the stop just above the
@@ -400,12 +416,19 @@ export default function App() {
   // sheet can reach. Read from the DOM, which is committed before the map's
   // effects run, so this stays stable and never re-triggers a pan by itself.
   // Mid-collapse the height is animating, so use the one it is heading for.
+  // Docked, the panel covers the map's left edge instead (getLeftInset). Both read
+  // the class App renders, like the rest of this, so they agree with the layout.
   const getBottomInset = useCallback(() => {
     const el = sheetRef.current;
     if (!el) return undefined;
+    if (el.closest('.docked')) return 0;
     const height = Number(el.dataset.restHeight) || el.offsetHeight;
     if (el.dataset.mode !== 'stop' || el.classList.contains('collapsed')) return height;
     return Math.max(height, parseFloat(getComputedStyle(el).maxHeight) || 0);
+  }, []);
+  const getLeftInset = useCallback(() => {
+    const el = sheetRef.current;
+    return el?.closest('.docked') ? el.getBoundingClientRect().right : 0;
   }, []);
 
   // The position is watched continuously, so the map must not follow every fix —
@@ -469,7 +492,7 @@ export default function App() {
   const isFavourite = selectedStop ? favourites.isFavourite(city, selectedStop.code) : false;
 
   return (
-    <div className="app">
+    <div className={`app ${docked ? 'docked' : ''}`}>
       <StopMap
         stops={stops}
         cityKey={city}
@@ -487,6 +510,7 @@ export default function App() {
         userPosition={geo.position}
         panTarget={panTarget}
         getBottomInset={getBottomInset}
+        getLeftInset={getLeftInset}
         onUserDrag={onMapDrag}
         t={t}
       />
@@ -550,6 +574,8 @@ export default function App() {
               </span>
               {arrivalAlert.vehicle && (
                 <span className="alert-bar-eta">
+                  {/* Timetabled, not tracked: see Eta in StopSheet. */}
+                  {!arrivalAlert.vehicle.hasPosition && '≈'}
                   {arrivalAlert.vehicle.departureMins}
                   {t('minShort')}
                 </span>
@@ -612,6 +638,7 @@ export default function App() {
             onToggleAlert={(vehicle) => arrivalAlert.toggle(selectedStop, vehicle, alertLead)}
             onShare={shareStop}
             collapsed={collapsed}
+            docked={docked}
             gripProps={gripProps}
             lang={lang}
             t={t}
@@ -644,6 +671,7 @@ export default function App() {
                 stopsUnavailable={!!stopsError}
                 favourites={favourites.forCity(city)}
                 names={stopNames}
+                lineColours={lineColours}
                 onSelectStop={selectStop}
                 geo={geo}
                 onRequestLocation={requestLocation}

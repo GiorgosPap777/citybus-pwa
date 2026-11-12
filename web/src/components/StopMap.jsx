@@ -24,7 +24,9 @@ const FALLBACK_CENTER = [35.3387, 25.1442]; // Heraklion, used only until stops 
 // The top bar and the bottom sheet float over the map, so anything the user is
 // meant to look at has to be steered into the band between them. The sheet's
 // real height comes from `getBottomInset` (it collapses and grows with content);
-// SHEET_INSET is the estimate used when that is not available.
+// SHEET_INSET is the estimate used when that is not available. On a wide screen
+// the sheet is docked on the left instead: the bottom inset is then 0 and
+// `getLeftInset` gives the panel's right edge.
 const TOP_INSET = 76;
 const SHEET_INSET = (height) => Math.min(Math.round(height * 0.42), 360);
 // Below this much visible map, steering into the band does more harm than good.
@@ -119,11 +121,17 @@ const PASSED_STOP = (color) => ({
   fillOpacity: 0.4,
 });
 
-/** Visible map height below the top bar and above the sheet, and the sheet's height. */
-function visibleBand(map, getBottomInset) {
-  const { y } = map.getSize();
+/**
+ * The map left visible by the top bar and the sheet: the sheet's height and the
+ * band above it, and the width beside a docked panel. `fits` says whether that is
+ * enough to steer into.
+ */
+function visibleBand(map, getBottomInset, getLeftInset) {
+  const { x, y } = map.getSize();
   const bottom = getBottomInset?.() ?? SHEET_INSET(y);
-  return { bottom, band: y - TOP_INSET - bottom };
+  const left = getLeftInset?.() ?? 0;
+  const band = y - TOP_INSET - bottom;
+  return { bottom, left, band, fits: band >= MIN_BAND_PX && x - left >= MIN_BAND_PX };
 }
 
 /**
@@ -143,7 +151,7 @@ function KeepSizeInSync() {
 }
 
 /** Frames the whole network the first time a city's stops arrive. */
-function FitToStops({ stops, cityKey, getBottomInset }) {
+function FitToStops({ stops, cityKey, getBottomInset, getLeftInset }) {
   const map = useMap();
   const fittedFor = useRef(null);
 
@@ -162,11 +170,11 @@ function FitToStops({ stops, cityKey, getBottomInset }) {
         if (bounds.isValid()) {
           // Frame the network into the strip that is actually visible, between the
           // top bar and the sheet — otherwise half the city sits under the sheet.
-          const { bottom, band } = visibleBand(map, getBottomInset);
+          const { bottom, left, fits } = visibleBand(map, getBottomInset, getLeftInset);
           map.fitBounds(
             bounds,
-            band >= MIN_BAND_PX
-              ? { paddingTopLeft: [24, TOP_INSET], paddingBottomRight: [24, bottom] }
+            fits
+              ? { paddingTopLeft: [left + 24, TOP_INSET], paddingBottomRight: [24, bottom] }
               : { padding: [24, 24] },
           );
           fittedFor.current = cityKey;
@@ -178,7 +186,7 @@ function FitToStops({ stops, cityKey, getBottomInset }) {
 
     attempt(10);
     return () => cancelAnimationFrame(frame);
-  }, [stops, cityKey, map, getBottomInset]);
+  }, [stops, cityKey, map, getBottomInset, getLeftInset]);
 
   return null;
 }
@@ -187,16 +195,16 @@ function FitToStops({ stops, cityKey, getBottomInset }) {
  * Pans to whatever the user just asked to look at: a point (a stop, themselves)
  * or bounds (a bus together with the stop it is heading for).
  */
-function PanTo({ target, getBottomInset }) {
+function PanTo({ target, getBottomInset, getLeftInset }) {
   const map = useMap();
   useEffect(() => {
     if (!target) return;
-    const { bottom, band } = visibleBand(map, getBottomInset);
+    const { bottom, left, fits } = visibleBand(map, getBottomInset, getLeftInset);
 
     if (target.bounds) {
       map.flyToBounds(target.bounds, {
-        ...(band >= MIN_BAND_PX
-          ? { paddingTopLeft: [48, TOP_INSET + 24], paddingBottomRight: [48, bottom + 24] }
+        ...(fits
+          ? { paddingTopLeft: [left + 48, TOP_INSET + 24], paddingBottomRight: [48, bottom + 24] }
           : { padding: [32, 32] }),
         maxZoom: 17,
         duration: 0.6,
@@ -207,14 +215,15 @@ function PanTo({ target, getBottomInset }) {
     const zoom = Math.max(map.getZoom(), target.zoom ?? 16);
     // Centring would drop the target behind the sheet, so shift the view down by
     // half the hidden height — the target then lands in the visible band above it.
-    const hidden = bottom - TOP_INSET;
+    // Beside a docked panel, shift it left by half the panel's width the same way.
+    const hidden = Math.max(0, bottom - TOP_INSET);
     const centre =
-      hidden > 0
-        ? map.unproject(map.project([target.lat, target.lon], zoom).add([0, hidden / 2]), zoom)
+      hidden > 0 || left > 0
+        ? map.unproject(map.project([target.lat, target.lon], zoom).add([-left / 2, hidden / 2]), zoom)
         : L.latLng(target.lat, target.lon);
 
     map.flyTo(centre, zoom, { duration: 0.6 });
-  }, [target, map, getBottomInset]);
+  }, [target, map, getBottomInset, getLeftInset]);
   return null;
 }
 
@@ -303,6 +312,7 @@ export default function StopMap({
   userPosition,
   panTarget,
   getBottomInset,
+  getLeftInset,
   onUserDrag,
   t,
 }) {
@@ -369,8 +379,8 @@ export default function StopMap({
       <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} maxZoom={19} crossOrigin />
 
       <KeepSizeInSync />
-      <FitToStops stops={stops} cityKey={cityKey} getBottomInset={getBottomInset} />
-      <PanTo target={panTarget} getBottomInset={getBottomInset} />
+      <FitToStops stops={stops} cityKey={cityKey} getBottomInset={getBottomInset} getLeftInset={getLeftInset} />
+      <PanTo target={panTarget} getBottomInset={getBottomInset} getLeftInset={getLeftInset} />
       <OnUserDrag onDrag={onUserDrag} />
       <TapNearestStop stops={stops} onSelectStop={onSelectStop} />
 
